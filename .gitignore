@@ -25,3 +25,6 @@ login-ui-status
 process
 stop
 show-window
+
+# Private collection service
+/server/
