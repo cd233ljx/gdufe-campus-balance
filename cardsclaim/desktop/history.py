@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 
 from .model import TZ
 from ..common import number
+from ..common import ITEMS
 
 
 RETENTION_DAYS = 365
@@ -71,7 +72,7 @@ def recent(store, day='', limit=1000):
     return result[:limit]
 
 
-def query_range(store, start, end, page=0, page_size=100):
+def query_range(store, start, end, page=0, page_size=100, item=None):
     """Inclusive day range, newest first; paginate without truncating matches."""
     try:
         first = datetime.strptime(start, '%Y-%m-%d').date()
@@ -82,12 +83,17 @@ def query_range(store, start, end, page=0, page_size=100):
         raise ValueError('开始日期不能晚于结束日期，请重新选择。')
     if page < 0 or page_size < 1:
         raise ValueError('分页参数无效')
+    if item is not None and item not in ITEMS:
+        raise ValueError('请选择有效的查询项目')
     start, end = first.isoformat(), last.isoformat()
     offset, total, result = page * page_size, 0, []
     for path in sorted(store.root.glob('history-????-??-??'), reverse=True):
         if not start <= path.name[8:] <= end:
             continue
         records = store.read(path.name, [])
+        if item is not None:
+            records = [dict(entry, rows=rows) for entry in records
+                       if (rows := [row for row in entry.get('rows', []) if row['item'] == item])]
         count = len(records)
         if total + count > offset and len(result) < page_size:
             skip = max(0, offset - total)

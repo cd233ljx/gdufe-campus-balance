@@ -1080,6 +1080,14 @@ class DesktopWindow:
         ttk.Label(filters, text='结束日期').pack(side='left')
         end_date = DatePicker(filters, today)
         end_date.pack(side='left', padx=8)
+        projects = ttk.Frame(panel)
+        projects.pack(fill='x', pady=(0, 12))
+        ttk.Label(projects, text='查询项目').pack(side='left')
+        selected_item = tk.StringVar(value='全部项目')
+        item_options = {'全部项目': None, **{NAMES[item]: item for item in ITEMS}}
+        item_filter = ttk.Combobox(projects, textvariable=selected_item,
+                                  values=list(item_options), state='readonly', width=18)
+        item_filter.pack(side='left', padx=8)
         shortcuts = ttk.Frame(panel)
         shortcuts.pack(fill='x', pady=(0, 12))
         ttk.Label(shortcuts, text='快捷范围：').pack(side='left')
@@ -1113,15 +1121,18 @@ class DesktopWindow:
         pagination.pack(fill='x', pady=(8, 0))
         current_page = 0
         applied_range = (start_date.get(), end_date.get())
+        applied_item = None
         def load(page=0, paginate=False):
-            nonlocal current_page, applied_range
+            nonlocal current_page, applied_range, applied_item
             selected_range = applied_range if paginate else (start_date.get(), end_date.get())
+            item = applied_item if paginate else item_options[selected_item.get()]
             try:
-                records, total = query_range(self.store, *selected_range, page=page)
+                records, total = query_range(self.store, *selected_range, page=page, item=item)
             except ValueError as error:
                 messagebox.showerror('日期范围', str(error), parent=window)
                 return
             current_page, applied_range = page, selected_range
+            applied_item = item
             tree.delete(*tree.get_children())
             statuses = {'ok': '成功', 'auth': '登录失效', 'network': '网络失败', 'business': '查询被拒绝',
                         'parse': '格式异常', 'not_queried': '未查询'}
@@ -1135,7 +1146,7 @@ class DesktopWindow:
                         f"{change} {row['unit']}" if change is not None else '—',
                         row.get('previous_time', '')[:19].replace('T', ' ') or '—'))
             pages = max(1, (total + 99) // 100)
-            summary.set(f'{applied_range[0]} 至 {applied_range[1]} · 共 {total} 次查询 · 第 {page + 1} / {pages} 页' +
+            summary.set(f'{NAMES.get(applied_item, "全部项目")} · {applied_range[0]} 至 {applied_range[1]} · 共 {total} 次查询 · 第 {page + 1} / {pages} 页' +
                         (' · 每页最多 100 次，可翻页查看全部结果。' if total else ' · 此范围暂无记录。'))
             previous.configure(state='normal' if page > 0 else 'disabled')
             following.configure(state='normal' if (page + 1) * 100 < total else 'disabled')
@@ -1144,6 +1155,7 @@ class DesktopWindow:
         following = ttk.Button(pagination, text='下一页', command=lambda: load(current_page + 1, True))
         following.pack(side='left', padx=8)
         ttk.Button(filters, text='查询范围', width=10, command=load).pack(side='left', padx=8)
+        item_filter.bind('<<ComboboxSelected>>', lambda _: load())
         load()
         fit_window(window, 1000, 600)
 
