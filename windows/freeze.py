@@ -28,7 +28,7 @@ icon_image().save(root / 'build' / 'cardsclaim.ico')
 run(['--noconfirm', '--clean', '--onedir', '--windowed', '--name', 'gdufe-campus-balance',
      '--distpath', str(distpath),
      '--icon', str(root / 'build' / 'cardsclaim.ico'), '--paths', str(root),
-     '--collect-all', 'playwright', '--hidden-import', 'pystray._win32',
+     '--collect-all', 'playwright', '--collect-all', 'ttkbootstrap', '--hidden-import', 'pystray._win32',
      str(root / 'windows' / 'entry.py')])
 (distpath / 'gdufe-campus-balance' / 'build-info.json').write_text(
     json.dumps({'version': version, 'commit': commit, 'dirty': dirty,

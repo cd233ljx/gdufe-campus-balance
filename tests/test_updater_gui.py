@@ -1,5 +1,6 @@
 import tempfile
 import tkinter as tk
+from tkinter import ttk
 import unittest
 from unittest.mock import patch
 
@@ -23,14 +24,14 @@ class UpdateGuiTests(unittest.TestCase):
                     for child in widget.winfo_children():
                         yield child
                         yield from children(child)
-                button = next(w for w in children(window) if isinstance(w, tk.Button) and w.cget('text') == '下载并安装')
+                button = next(w for w in children(window) if isinstance(w, (tk.Button, ttk.Button)) and w.cget('text') == '下载并安装')
                 with patch.object(updater, 'prepare', side_effect=ValueError('模拟校验失败')), patch.object(updater, 'launch') as launch, patch('cardsclaim.desktop.gui.stop') as stop:
                     button.invoke()
                 launch.assert_not_called()
                 stop.assert_not_called()
                 self.assertTrue(window.winfo_exists())
                 self.assertFalse(app.closing)
-                self.assertEqual(button.cget('state'), 'normal')
+                self.assertEqual(str(button.cget('state')), 'normal')
             finally:
                 app.destroy()
 

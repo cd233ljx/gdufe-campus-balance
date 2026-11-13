@@ -13,6 +13,7 @@ import time
 import traceback
 import threading
 import tkinter as tk
+from tkinter import ttk
 from unittest.mock import patch
 
 from PIL import ImageGrab
@@ -65,10 +66,17 @@ def run(report):
             ImageGrab.grab(window=ancestor(target.winfo_id(), 2)).save(report.with_name(name + '.png'))
             target.attributes('-topmost', False)
 
+        def wait_history(window):
+            deadline = time.monotonic() + 5
+            while window.loading and time.monotonic() < deadline:
+                root.update()
+                time.sleep(.01)
+            assert not window.loading
+
         def step_one():
             def guide_buttons(widget):
                 for child in widget.winfo_children():
-                    if isinstance(child, tk.Button):
+                    if isinstance(child, (tk.Button, ttk.Button)):
                         yield child
                     yield from guide_buttons(child)
             app.show_guide()
@@ -225,7 +233,7 @@ def run(report):
                 for child in widget.winfo_children():
                     yield child
                     yield from descendants(child)
-            toggles = [w for w in descendants(settings[0]) if isinstance(w, tk.Checkbutton)]
+            toggles = [w for w in descendants(settings[0]) if isinstance(w, (tk.Checkbutton, ttk.Checkbutton))]
             assert len(toggles) == 1
             toggles[0].invoke()
             assert not startup.enabled()
@@ -233,13 +241,13 @@ def run(report):
             assert startup.enabled()
             screenshot('gui-startup-settings', settings[0])
             results.append('settings startup toggle applies immediately without changing reminders')
-            next(w for w in descendants(settings[0]) if isinstance(w, tk.Button)
+            next(w for w in descendants(settings[0]) if isinstance(w, (tk.Button, ttk.Button))
                  and w.cget('text') == '使用统计与隐私').invoke()
             privacy_window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
-            assert any(isinstance(w, tk.Button) and w.cget('text') == '查看完整隐私说明'
+            assert any(isinstance(w, (tk.Button, ttk.Button)) and w.cget('text') == '查看完整隐私说明'
                        for w in descendants(privacy_window))
             privacy_window.update_idletasks()
-            choice = next(w for w in descendants(privacy_window) if isinstance(w, tk.Button)
+            choice = next(w for w in descendants(privacy_window) if isinstance(w, (tk.Button, ttk.Button))
                           and w.cget('text') == '自愿参与使用统计')
             assert choice.winfo_rooty() + choice.winfo_height() <= privacy_window.winfo_rooty() + privacy_window.winfo_height()
             screenshot('gui-usage-privacy', privacy_window)
@@ -276,15 +284,15 @@ def run(report):
                 app.check_update()
             update_window = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][0]
             screenshot('gui-software-update', update_window)
-            update_buttons = [w for w in descendants(update_window) if isinstance(w, tk.Button)]
-            assert next(w for w in update_buttons if w.cget('text') == '下载并安装').cget('state') == 'normal'
+            update_buttons = [w for w in descendants(update_window) if isinstance(w, (tk.Button, ttk.Button))]
+            assert str(next(w for w in update_buttons if w.cget('text') == '下载并安装').cget('state')) == 'normal'
             next(w for w in update_buttons if w.cget('text') == '取消').invoke()
             results.append('update dialog shows release notes and cancellable install action without downloading')
             results.append('dashboard, settings and restore work on Tk main thread')
             app.history()
+            wait_history(app.history_window)
             root.update()
             history_window = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][0]
-            from tkinter import ttk
             trees = [w for w in descendants(history_window) if isinstance(w, ttk.Treeview)]
             assert len(trees[0].get_children()) == 2
             from .date_picker import DatePicker
@@ -292,16 +300,25 @@ def run(report):
             assert len(date_pickers) == 2
             filter_buttons = {w.cget('text'): w for w in descendants(history_window) if isinstance(w, ttk.Button)}
             filter_buttons['今天'].invoke()
+            wait_history(history_window)
             assert len(trees[0].get_children()) == 2
             filter_buttons['近 30 天'].invoke()
+            wait_history(history_window)
             assert len(trees[0].get_children()) == 2
-            date_pickers[0].open_calendar()
-            root.update()
-            calendar_window = [w for w in date_pickers[0].winfo_children() if isinstance(w, tk.Toplevel)][0]
-            screenshot('gui-date-calendar', calendar_window)
-            calendar_buttons = [w for w in descendants(calendar_window) if isinstance(w, ttk.Button)]
-            next(w for w in calendar_buttons if w.cget('text') == '选择今天').invoke()
+            from ttkbootstrap.dialogs import DatePickerDialog
+            def pick_today(**kwargs):
+                picker = DatePickerDialog(**kwargs, autoshow=False)
+                picker.show(wait_for_result=False)
+                screenshot('gui-date-calendar', picker.root)
+                today = str(datetime.now(TZ).day)
+                next(w for w in descendants(picker.root)
+                     if isinstance(w, ttk.Radiobutton) and str(w.cget('text')) == today).invoke()
+                return picker
+            date_pickers[0].set(datetime.now(TZ).date())
+            with patch('cardsclaim.desktop.date_picker.DatePickerDialog', side_effect=pick_today):
+                date_pickers[0].open_calendar()
             filter_buttons['查询范围'].invoke()
+            wait_history(history_window)
             assert len(trees[0].get_children()) == 2
             results.append('calendar range selection and today/30-day quick filters work without typing')
             screenshot('gui-query-history', history_window)
@@ -334,7 +351,7 @@ def run(report):
             assert not store.running(), 'exit did not stop monitoring'
             results.append('quit stops monitoring and destroys tray/window')
         except Exception:
-            failure = traceback.format_exc()
+            failure = failure or traceback.format_exc()
         finally:
             if layout_patch:
                 layout_patch.stop()

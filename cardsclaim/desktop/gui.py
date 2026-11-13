@@ -4,7 +4,7 @@
 import asyncio
 import copy
 import ctypes
-from datetime import datetime, timedelta
+from datetime import datetime
 import os
 from pathlib import Path
 import queue
@@ -13,12 +13,13 @@ import sys
 import time
 import traceback
 import tkinter as tk
-from tkinter import messagebox, ttk, filedialog
+from tkinter import messagebox, filedialog
+import ttkbootstrap as ttk
 
 from PIL import Image, ImageDraw, ImageTk
 import pystray
 
-from ..common import ITEMS, LABELS
+from ..common import ITEMS
 from .app import stop
 from .controller import Controller, default_config
 from .model import validate, TZ
@@ -31,10 +32,7 @@ from .model import due
 from .telemetry import Telemetry
 from .install_counts import InstallationCounter
 
-BG = '#F3F5F7'
-INK = '#142A38'
-MUTED = '#607380'
-ACCENT = '#007B65'
+from .theme import BG, INK, MUTED, ACCENT, apply_theme
 NAMES = {'electricity': '宿舍电量', 'tap_water': '自来水', 'liwang': '力王热水'}
 
 
@@ -63,6 +61,7 @@ def icon_image():
 class DesktopWindow:
     def __init__(self, root, store, *, autostart=True, tray=True, startup=None, start_hidden=False):
         self.root, self.store = root, store
+        self.style = apply_theme(root)
         self.controller = Controller(store)
         self.metrics = Telemetry(store)
         self.install_counts = InstallationCounter(store)
@@ -89,39 +88,23 @@ class DesktopWindow:
         self.page = 'setup'
         root.title('广财校园工具箱 · GDUFE')
         self.window_icon = ImageTk.PhotoImage(icon_image())
-        self.check_images = []
-        for selected in (False, True):
-            mark = Image.new('RGBA', (96, 80), 'white')
-            draw = ImageDraw.Draw(mark)
-            draw.rounded_rectangle((4, 8, 68, 72), radius=12,
-                                   fill=ACCENT if selected else 'white',
-                                   outline=ACCENT if selected else '#8B9CA6', width=5)
-            if selected:
-                draw.line((18, 39, 31, 53, 55, 27), fill='white', width=8, joint='curve')
-            self.check_images.append(ImageTk.PhotoImage(mark.resize((24, 20), Image.Resampling.LANCZOS)))
         root.iconphoto(True, self.window_icon)
         root.configure(bg=BG)
         root.protocol('WM_DELETE_WINDOW', self.hide)
         root.report_callback_exception = self.callback_error
-        root.option_add('*Font', ('Microsoft YaHei UI', 10))
-        style = ttk.Style(root)
-        style.theme_use('clam')
-        style.configure('TCheckbutton', background='white', foreground=INK, padding=5,
-                        font=('Microsoft YaHei UI', 10))
-        style.configure('TEntry', padding=6)
         self.outer = tk.Frame(root, bg=BG, padx=30, pady=24)
         self.outer.pack(fill='both', expand=True)
         header = tk.Frame(self.outer, bg=BG)
         header.grid(row=0, column=0, sticky='ew')
         self.brand_label = tk.Label(header, text='广财校园工具箱', bg=BG, fg=INK, font=('Microsoft YaHei UI', 23, 'bold'))
         self.brand_label.pack(anchor='w')
-        tk.Label(header, text='让校园生活更方便', bg=BG, fg=MUTED).pack(anchor='w', pady=(4, 0))
         self.outer.columnconfigure(0, weight=1)
         self.outer.rowconfigure(1, weight=1)
         self.body_scroll = ScrollPane(self.outer, bg=BG, horizontal=False)
         self.body_scroll.grid(row=1, column=0, sticky='nsew', pady=(14, 8))
         self.body = tk.Frame(self.body_scroll.content, bg=BG)
         self.body.pack(fill='both', expand=True)
+        self.activity = ttk.Progressbar(header, mode='indeterminate', bootstyle='primary', length=160)
         self.status = tk.StringVar(value='欢迎使用。先连接你的校园卡。')
         tk.Label(self.outer, textvariable=self.status, bg=BG, fg=MUTED, anchor='w',
                  justify='left', wraplength=680).grid(row=2, column=0, sticky='ew')
@@ -245,12 +228,8 @@ class DesktopWindow:
         self.store.write('preferences', preferences)
 
     def checkbox(self, parent, text, variable, command=None):
-        return tk.Checkbutton(parent, text=text, variable=variable, command=command,
-                              indicatoron=False, image=self.check_images[0],
-                              selectimage=self.check_images[1], compound='left',
-                              bg='white', activebackground='white', selectcolor='white',
-                              fg=INK, bd=0, padx=5, pady=5, cursor='hand2',
-                              highlightthickness=1, highlightbackground='white', highlightcolor=ACCENT)
+        return ttk.Checkbutton(parent, text=text, variable=variable, command=command,
+                               bootstyle='primary-round-toggle', cursor='hand2')
 
     def ask_startup(self):
         if installation():
@@ -272,11 +251,8 @@ class DesktopWindow:
             messagebox.showerror('开机自启', '开机自启设置未能保存，请稍后在设置中重试。', parent=self.root)
 
     def button(self, parent, text, command, *, secondary=False, tracked=True):
-        button = tk.Button(parent, text=text, command=command, relief='flat', bd=0,
-                           bg='white' if secondary else ACCENT, fg=INK if secondary else 'white',
-                           activebackground='#DFEAE6' if secondary else '#006551',
-                           activeforeground=INK if secondary else 'white', cursor='hand2',
-                           padx=17, pady=9, disabledforeground='#97AAA4')
+        button = ttk.Button(parent, text=text, command=command,
+                            bootstyle='secondary-outline' if secondary else 'primary', cursor='hand2')
         if tracked:
             self.buttons.append(button)
         return button
@@ -347,7 +323,6 @@ class DesktopWindow:
             actions.add(self.button(actions, title, command, secondary=True))
         self.updated = tk.StringVar()
         tk.Label(self.body, textvariable=self.updated, bg=BG, fg=MUTED).pack(anchor='w', pady=(8, 20))
-        self.network_switch(self.body)
         cards = tk.Frame(self.body, bg=BG)
         self.balance_cards = []
         self.cards_frame = cards
@@ -359,16 +334,18 @@ class DesktopWindow:
             card = tk.Frame(cards, bg='white', padx=20, pady=23)
             self.balance_cards.append(card)
             card.grid(row=0, column=index, sticky='nsew', padx=(0 if index == 0 else 6, 6))
-            tk.Label(card, text=NAMES[item], bg='white', fg=MUTED).pack(anchor='w')
+            ttk.Separator(card, bootstyle='primary' if item == 'electricity' else 'info', orient='horizontal').pack(fill='x', pady=(0, 14))
+            tk.Label(card, text=NAMES[item], bg='white', fg=INK, font=('Microsoft YaHei UI', 11, 'bold')).pack(anchor='w')
             var = tk.StringVar(value='—')
             self.amounts[item] = var
             tk.Label(card, textvariable=var, bg='white', fg=INK,
-                     font=('Segoe UI', 25, 'bold')).pack(anchor='w', pady=(14, 5))
+                     font=('Segoe UI', 30, 'bold')).pack(anchor='w', pady=(14, 5))
             tk.Label(card, text='度' if item == 'electricity' else '元（现金）' if item == 'liwang' else '元',
                      bg='white', fg=MUTED).pack(anchor='w')
             if cfg.get('room_labels', {}).get(item):
                 tk.Label(card, text=cfg['room_labels'][item], bg='white', fg=MUTED,
                          wraplength=185, justify='left', font=('Microsoft YaHei UI', 9)).pack(anchor='w', pady=(8, 0))
+        self.network_switch(self.body)
         self.monitor_text = tk.StringVar()
         tk.Label(self.body, textvariable=self.monitor_text, bg=BG, fg=ACCENT,
                  justify='left', anchor='w').pack(fill='x', pady=(24, 18))
@@ -410,7 +387,7 @@ class DesktopWindow:
                 if isinstance(widget, tk.Label):
                     if parent.winfo_width() < 10:
                         continue
-                    available = max(100, min(width - 16, parent.winfo_width() - 48))
+                    available = max(100, min(width - 16, parent.winfo_width() - 60))
                     if int(widget.cget('wraplength')) != available:
                         widget.configure(wraplength=available, justify='left')
                 else:
@@ -458,6 +435,8 @@ class DesktopWindow:
             'frames': [{'file': Path(frame.filename).name, 'line': frame.lineno, 'function': frame.name}
                        for frame in traceback.extract_tb(tb)]})
         self.busy = False
+        self.activity.stop()
+        self.activity.pack_forget()
         self.show()
         self.status.set('界面处理未完成，已保留诊断记录。请重新打开程序后重试。')
         messagebox.showerror('GDUFE Campus Balance', '界面处理未完成，不能确认登录已保存。\n已保留不含密码和令牌的诊断记录，请反馈此提示。', parent=self.root)
@@ -494,6 +473,8 @@ class DesktopWindow:
         if self.busy:
             return
         self.busy = True
+        self.activity.pack(fill='x', pady=(12, 0))
+        self.activity.start(20)
         self.status.set(text)
         for button in self.buttons:
             if button.winfo_exists():
@@ -527,6 +508,8 @@ class DesktopWindow:
                 if event == 'done':
                     callback, result, error = payload
                     self.busy = False
+                    self.activity.stop()
+                    self.activity.pack_forget()
                     self.login_active = False
                     self.cancel_button.configure(state='disabled')
                     self.cancel_button.pack_forget()
@@ -1063,104 +1046,13 @@ class DesktopWindow:
     def history(self):
         if self.busy:
             return
-        from .history import HistoryReader, query_range
-        from .date_picker import DatePicker
-        window = tk.Toplevel(self.root)
-        window.title('查询历史 · 余额核对')
-        scroll = ScrollPane(window)
-        scroll.pack(fill='both', expand=True)
-        panel = ttk.Frame(scroll.content, padding=16)
-        panel.pack(fill='both', expand=True)
-        ttk.Label(panel, text='每次自动、手动及登录验证查询均留存；日期和时间为北京时间。').pack(anchor='w')
-        ttk.Label(panel, text='余额变化 = 本次余额 − 同房间上次成功余额；包含充值等变化，不等同于消费账单。').pack(anchor='w', pady=(4, 12))
-        filters = ttk.Frame(panel)
-        filters.pack(fill='x', pady=(0, 12))
-        today = datetime.now(TZ).date()
-        ttk.Label(filters, text='开始日期').pack(side='left')
-        start_date = DatePicker(filters, today - timedelta(days=6))
-        start_date.pack(side='left', padx=(8, 14))
-        ttk.Label(filters, text='结束日期').pack(side='left')
-        end_date = DatePicker(filters, today)
-        end_date.pack(side='left', padx=8)
-        projects = ttk.Frame(panel)
-        projects.pack(fill='x', pady=(0, 12))
-        ttk.Label(projects, text='查询项目').pack(side='left')
-        selected_item = tk.StringVar(value='全部项目')
-        item_options = {'全部项目': None, **{NAMES[item]: item for item in ITEMS}}
-        item_filter = ttk.Combobox(projects, textvariable=selected_item,
-                                  values=list(item_options), state='readonly', width=18)
-        item_filter.pack(side='left', padx=8)
-        shortcuts = ttk.Frame(panel)
-        shortcuts.pack(fill='x', pady=(0, 12))
-        ttk.Label(shortcuts, text='快捷范围：').pack(side='left')
-        def quick(days):
-            today = datetime.now(TZ).date()
-            start_date.set(today - timedelta(days=days - 1))
-            end_date.set(today)
-            load()
-        for label, days in [('今天', 1), ('近 7 天', 7), ('近 30 天', 30)]:
-            ttk.Button(shortcuts, text=label, width=9, command=lambda days=days: quick(days)).pack(side='left', padx=(0, 6))
-        ttk.Label(shortcuts, text='包含起止两天；点击日期打开日历。').pack(side='left', padx=8)
-        frame = ttk.Frame(panel)
-        frame.pack(fill='both', expand=True)
-        columns = ('time', 'source', 'item', 'room', 'status', 'amount', 'change', 'previous')
-        tree = ttk.Treeview(frame, columns=columns, show='headings')
-        for key, title, width in zip(columns, ['查询时间', '来源', '项目', '房间 / 账户', '结果', '余额', '余额变化', '对比查询时间'],
-                                     [160, 70, 95, 180, 110, 100, 100, 160]):
-            tree.heading(key, text=title)
-            tree.column(key, width=width, minwidth=60, stretch=False)
-        vertical = ttk.Scrollbar(frame, orient='vertical', command=tree.yview)
-        horizontal = ttk.Scrollbar(frame, orient='horizontal', command=tree.xview)
-        tree.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
-        tree.grid(row=0, column=0, sticky='nsew')
-        vertical.grid(row=0, column=1, sticky='ns')
-        horizontal.grid(row=1, column=0, sticky='ew')
-        frame.rowconfigure(0, weight=1)
-        frame.columnconfigure(0, weight=1)
-        summary = tk.StringVar()
-        ttk.Label(panel, textvariable=summary).pack(anchor='w', pady=(10, 0))
-        pagination = ttk.Frame(panel)
-        pagination.pack(fill='x', pady=(8, 0))
-        current_page = 0
-        reader = HistoryReader(self.store)
-        applied_range = (start_date.get(), end_date.get())
-        applied_item = None
-        def load(page=0, paginate=False):
-            nonlocal current_page, applied_range, applied_item
-            selected_range = applied_range if paginate else (start_date.get(), end_date.get())
-            item = applied_item if paginate else item_options[selected_item.get()]
-            try:
-                records, total = query_range(self.store, *selected_range, page=page, item=item, reader=reader)
-            except ValueError as error:
-                messagebox.showerror('日期范围', str(error), parent=window)
-                return
-            current_page, applied_range = page, selected_range
-            applied_item = item
-            tree.delete(*tree.get_children())
-            statuses = {'ok': '成功', 'auth': '登录失效', 'network': '网络失败', 'business': '查询被拒绝',
-                        'parse': '格式异常', 'not_queried': '未查询'}
-            for entry in records:
-                for row in entry['rows']:
-                    change = row.get('change')
-                    tree.insert('', 'end', values=(entry['time'][:19].replace('T', ' '),
-                        {'manual': '手动', 'automatic': '自动', 'login': '登录验证'}.get(entry['source'], entry['source']),
-                        NAMES[row['item']], row['room'], statuses.get(row['status'], row['status']),
-                        f"{row['amount']} {row['unit']}" if 'amount' in row else '—',
-                        f"{change} {row['unit']}" if change is not None else '—',
-                        row.get('previous_time', '')[:19].replace('T', ' ') or '—'))
-            pages = max(1, (total + 99) // 100)
-            summary.set(f'{NAMES.get(applied_item, "全部项目")} · {applied_range[0]} 至 {applied_range[1]} · 共 {total} 次查询 · 第 {page + 1} / {pages} 页' +
-                        (' · 每页最多 100 次，可翻页查看全部结果。' if total else ' · 此范围暂无记录。'))
-            previous.configure(state='normal' if page > 0 else 'disabled')
-            following.configure(state='normal' if (page + 1) * 100 < total else 'disabled')
-        previous = ttk.Button(pagination, text='上一页', command=lambda: load(current_page - 1, True))
-        previous.pack(side='left')
-        following = ttk.Button(pagination, text='下一页', command=lambda: load(current_page + 1, True))
-        following.pack(side='left', padx=8)
-        ttk.Button(filters, text='查询范围', width=10, command=load).pack(side='left', padx=8)
-        item_filter.bind('<<ComboboxSelected>>', lambda _: load())
-        load()
-        fit_window(window, 1000, 600)
+        from .history_view import HistoryWindow
+        window = getattr(self, 'history_window', None)
+        if window is not None and window.winfo_exists():
+            window.lift()
+            window.focus_set()
+            return
+        self.history_window = HistoryWindow(self.root, self.store)
 
     def quit(self):
         if getattr(self, 'confirming_close', False):
@@ -1183,11 +1075,14 @@ class DesktopWindow:
         self.job(lambda: stop(self.store), lambda _: self.destroy(), '正在关闭后台并停止监控…')
 
     def destroy(self):
+        self.activity.stop()
         self.network.close()
         self.remember_window()
         self.closing = True
         if self.tray:
             self.tray.stop()
+        for timer in self.root.tk.call('after', 'info'):
+            self.root.tk.call('after', 'cancel', timer)
         self.root.destroy()
 
 

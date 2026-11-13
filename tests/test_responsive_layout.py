@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import tkinter as tk
+from tkinter import ttk
 import unittest
 from unittest.mock import patch
 
@@ -63,9 +64,9 @@ class ResponsiveLayoutTests(unittest.TestCase):
                                     self.assertLessEqual(widget.winfo_rootx() + widget.winfo_width(), right + 1, str(widget))
                                     if isinstance(widget, tk.Label):
                                         self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth(), widget.cget('text'))
-                                    if isinstance(widget, tk.Button):
+                                    if isinstance(widget, (tk.Button, ttk.Button)):
                                         self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth(), widget.cget('text'))
-                                footer = [w for w in descendants(app.outer) if isinstance(w, tk.Button)
+                                footer = [w for w in descendants(app.outer) if isinstance(w, (tk.Button, ttk.Button))
                                           and w.cget('text') in ('关闭程序', '使用指南')]
                                 self.assertEqual(len(footer), 2)
                                 for widget in footer:

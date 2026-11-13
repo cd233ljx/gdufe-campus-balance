@@ -35,6 +35,8 @@
 <tr><td width="50%"><img src="docs/images/network-settings.png" alt="校园网账号与自动登录设置"></td><td width="50%"><img src="docs/images/campus-card.png" alt="校园卡余额、状态与有效期"></td></tr>
 </table>
 
+![查询历史：日期、余额项目筛选与分页](docs/images/query-history.png)
+
 > 特别声明：本项目由个人维护，与学校及校园卡平台无隶属关系。
 
 ## 下载与使用

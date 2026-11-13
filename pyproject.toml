@@ -15,6 +15,7 @@ dependencies = [
   "playwright==1.63.0",
   "pystray==0.19.5",
   "Pillow==12.3.0",
+  "ttkbootstrap==2.2.7",
 ]
 
 [project.urls]

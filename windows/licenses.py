@@ -11,7 +11,7 @@ target = (Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'dist' / 'gdufe-cam
 target.mkdir(exist_ok=True)
 names = ['aiohttp', 'aiohappyeyeballs', 'aiosignal', 'attrs', 'frozenlist',
          'greenlet', 'idna', 'multidict', 'playwright', 'propcache', 'pyee',
-         'typing-extensions', 'yarl', 'pystray', 'Pillow', 'six', 'pyinstaller']
+         'typing-extensions', 'yarl', 'pystray', 'Pillow', 'ttkbootstrap', 'six', 'pyinstaller']
 index = []
 for name in names:
     dist = distribution(name)
