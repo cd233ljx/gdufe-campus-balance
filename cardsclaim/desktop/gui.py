@@ -381,6 +381,8 @@ class DesktopWindow:
         self.render_state()
 
     def schedule_reflow(self, event=None):
+        if event is not None and event.widget not in (self.root, self.body):
+            return
         if self.reflow_pending is None and not self.closing:
             self.reflow_pending = self.root.after_idle(self.reflow)
 
@@ -1061,7 +1063,7 @@ class DesktopWindow:
     def history(self):
         if self.busy:
             return
-        from .history import query_range
+        from .history import HistoryReader, query_range
         from .date_picker import DatePicker
         window = tk.Toplevel(self.root)
         window.title('查询历史 · 余额核对')
@@ -1120,6 +1122,7 @@ class DesktopWindow:
         pagination = ttk.Frame(panel)
         pagination.pack(fill='x', pady=(8, 0))
         current_page = 0
+        reader = HistoryReader(self.store)
         applied_range = (start_date.get(), end_date.get())
         applied_item = None
         def load(page=0, paginate=False):
@@ -1127,7 +1130,7 @@ class DesktopWindow:
             selected_range = applied_range if paginate else (start_date.get(), end_date.get())
             item = applied_item if paginate else item_options[selected_item.get()]
             try:
-                records, total = query_range(self.store, *selected_range, page=page, item=item)
+                records, total = query_range(self.store, *selected_range, page=page, item=item, reader=reader)
             except ValueError as error:
                 messagebox.showerror('日期范围', str(error), parent=window)
                 return

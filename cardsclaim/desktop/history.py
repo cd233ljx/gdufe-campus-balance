@@ -1,6 +1,7 @@
 """Encrypted daily query records, independent of account/room changes."""
 import copy
 import json
+from collections import Counter, OrderedDict
 from datetime import date, datetime, timedelta
 
 from .model import TZ
@@ -72,7 +73,65 @@ def recent(store, day='', limit=1000):
     return result[:limit]
 
 
-def query_range(store, start, end, page=0, page_size=100, item=None):
+class HistoryReader:
+    """Window-local index; re-read changed days and bound decrypted data to 8 MiB.
+
+    Counts survive LRU eviction, so paging never decrypts unrelated days again.
+    Nothing is written outside the existing encrypted history files.
+    """
+    def __init__(self, store, max_bytes=8 * 1024 * 1024):
+        self.store = store
+        self.max_bytes = max_bytes
+        self.index = {}
+        self.cache = OrderedDict()
+        self.cache_bytes = 0
+
+    def _read(self, path, signature):
+        records = self.store.read(path.name, [])
+        counts = Counter()
+        for entry in records:
+            counts.update({row['item'] for row in entry.get('rows', [])})
+        self.index[path.name] = (signature, len(records), counts)
+        if path.name in self.cache:
+            self.cache_bytes -= self.cache.pop(path.name)[1]
+        # JSON is held as Python objects; use serialized size as a conservative
+        # cache budget multiplier rather than counting only encrypted bytes.
+        cost = signature[1] * 8
+        if cost <= self.max_bytes:
+            while self.cache and self.cache_bytes + cost > self.max_bytes:
+                _, (_, size) = self.cache.popitem(last=False)
+                self.cache_bytes -= size
+            self.cache[path.name] = (records, cost)
+            self.cache_bytes += cost
+        return records
+
+    def days(self, start, end):
+        paths = sorted(self.store.root.glob('history-????-??-??'), reverse=True)
+        existing = {path.name for path in paths}
+        for name in self.index.keys() - existing:
+            del self.index[name]
+            if name in self.cache:
+                self.cache_bytes -= self.cache.pop(name)[1]
+        for path in paths:
+            if not start <= path.name[8:] <= end:
+                continue
+            try:
+                stat = path.stat()
+            except FileNotFoundError:  # retention cleanup may run concurrently
+                continue
+            signature = (stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns)
+            if self.index.get(path.name, (None,))[0] != signature:
+                self._read(path, signature)
+            yield path, self.index[path.name]
+
+    def records(self, path, signature):
+        if path.name in self.cache:
+            self.cache.move_to_end(path.name)
+            return self.cache[path.name][0]
+        return self._read(path, signature)
+
+
+def query_range(store, start, end, page=0, page_size=100, item=None, *, reader=None):
     """Inclusive day range, newest first; paginate without truncating matches."""
     try:
         first = datetime.strptime(start, '%Y-%m-%d').date()
@@ -87,16 +146,17 @@ def query_range(store, start, end, page=0, page_size=100, item=None):
         raise ValueError('请选择有效的查询项目')
     start, end = first.isoformat(), last.isoformat()
     offset, total, result = page * page_size, 0, []
-    for path in sorted(store.root.glob('history-????-??-??'), reverse=True):
-        if not start <= path.name[8:] <= end:
-            continue
-        records = store.read(path.name, [])
-        if item is not None:
-            records = [dict(entry, rows=rows) for entry in records
-                       if (rows := [row for row in entry.get('rows', []) if row['item'] == item])]
-        count = len(records)
+    reader = reader or HistoryReader(store)
+    for path, (signature, all_count, counts) in reader.days(start, end):
+        count = all_count if item is None else counts[item]
         if total + count > offset and len(result) < page_size:
+            records = reader.records(path, signature)
+            if item is not None:
+                records = [dict(entry, rows=rows) for entry in records
+                           if (rows := [row for row in entry.get('rows', []) if row['item'] == item])]
             skip = max(0, offset - total)
-            result.extend(list(reversed(records))[skip:skip + page_size - len(result)])
+            stop = len(records) - skip
+            begin = max(0, stop - (page_size - len(result)))
+            result.extend(copy.deepcopy(records[begin:stop][::-1]))
         total += count
     return result, total
