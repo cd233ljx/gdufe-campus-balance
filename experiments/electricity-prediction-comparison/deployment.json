@@ -1,0 +1,10 @@
+{
+  "method": "mean_1d",
+  "coverage_fallback_windows": [3, 7],
+  "dev_champion": "arima100_28d",
+  "decision": "Retain the pre-existing one-day comparison baseline. ARIMA won dev and narrowly passed the initial gate versus the weaker 3-day incumbent, but did not improve the equally weighted normalized test score versus the simple 1-day baseline and added runtime dependencies.",
+  "decision_scope": "Conservative deployment review after seeing test results and package costs, not a claim that mean_1d won the pre-specified dev selection. No alternative fitted model was selected by test-set search.",
+  "normalized_test_scores": {"mean_1d": 1.0, "mean_3d": 1.073487214116722, "arima100_28d": 1.0538577435440686},
+  "candidate_build_mib": {"mean": 199.2, "arima": 305.6, "difference": 106.4},
+  "coverage_extension": "3/7-day fallback only when 1-day coverage is insufficient; extra origins outside the common cohort are reported separately and do not enter the main accuracy table."
+}

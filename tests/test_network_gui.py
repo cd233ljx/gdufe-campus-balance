@@ -9,6 +9,10 @@ from cardsclaim.desktop.model import TZ
 from test_gui_controller import configured
 
 
+from gui_test_support import requires_gui
+
+
+@requires_gui
 class NetworkGuiTests(unittest.TestCase):
     def test_recovery_refreshes_failed_or_due_balance_once(self):
         with tempfile.TemporaryDirectory() as folder:

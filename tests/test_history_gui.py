@@ -11,8 +11,10 @@ from cardsclaim.desktop.gui import DesktopWindow
 from cardsclaim.desktop.history_view import HistoryWindow
 from cardsclaim.desktop.model import TZ
 from cardsclaim.desktop.store import DesktopStore
+from gui_test_support import requires_gui
 
 
+@requires_gui
 class HistoryGuiTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

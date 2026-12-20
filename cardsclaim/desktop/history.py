@@ -26,6 +26,7 @@ def prune(store, today):
 
 
 def record(store, cfg, balances, status='ok', source='manual', failed_item=None):
+    from .electricity import meter_id
     now = datetime.now(TZ)
     stamp = now.isoformat()
     cutoff = prune(store, now.date()).isoformat()
@@ -42,6 +43,9 @@ def record(store, cfg, balances, status='ok', source='manual', failed_item=None)
                 ' / '.join(str(params.get(k, '')) for k in ('campus', 'building', 'room')))
         row = {'item': item, 'room': cfg.get('room_labels', {}).get(item, room),
             'status': 'ok' if value else status if item == failed_item or not failed_item else 'not_queried'}
+        identity_hash = meter_id(cfg, item)
+        if identity_hash:
+            row['meter_id'] = identity_hash
         if value:
             row.update(copy.deepcopy(value))
             last = previous.get(identity)

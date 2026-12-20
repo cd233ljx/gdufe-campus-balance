@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "feasibility_revision": "Before viewing any model error metrics, v1 failed because all-window common coverage removed the entire 72h test cohort. Keep common fallback eligibility at 1 day, apply longer-window requirements per model, and report failures as fallback. The v1 protocol is archived under outputs.",
+  "warmup_days": 14,
+  "origin": "first actual observation at or after local noon each day",
+  "horizons_hours": [24, 72],
+  "target_tolerance_hours": 1,
+  "split": "last 30 percent of origin calendar dates is chronological test; dev labels must end before split",
+  "training": "only observations at or before each origin; fit again at each origin",
+  "common_history": "1 day fallback window covers >=80 percent with >=2 valid intervals; each longer-window candidate independently requires >=80 percent coverage and >=2 valid intervals, otherwise it falls back",
+  "quality_gate": "same causal production jump quarantine and >=24h plateau abstention for every method",
+  "target": "actual endpoint net balance decline, conditional on no observed rise, suspicious interval or >24h observation gap",
+  "daily_series": "28 trailing 24h bins anchored at origin; constant-rate allocation ONLY within past valid intervals; >=80 percent observed interval coverage per bin, otherwise NaN; no filling future or missing bins",
+  "state_space": "at least 10 valid daily bins; retain interior/trailing NaN; initial level first valid value, initial trend zero; maxiter 200; reject nonconvergence/nonfinite forecasts",
+  "failure": "fallback to mean_1d on the same eligible origins; report raw model availability and fallback counts",
+  "bounds": "daily forecast rates >=0; predicted decline <= origin balance; integrate forecast over actual target horizon",
+  "selection": "dev only: equal-weight mean of 24h and 72h MAE divided by mean_1d MAE; within 5 percent of best prefer lower complexity then lower score; chronological test is only a deployment check",
+  "promotion": "selected method must have test normalized score <= current mean_3d, no horizon test MAE >1.10 times mean_3d, and >=5 test cases per horizon; otherwise retain incumbent pending more data",
+  "candidates": [
+    "no_change", "mean_1d", "mean_3d", "mean_7d", "ols_1d", "ols_3d", "ols_7d",
+    "ewma_half1d", "ewma_half3d", "theilsen_7d", "seasonal_naive7",
+    "ses_28d", "holt_damped28d", "arima100_28d", "arima011_28d", "arima110_28d"
+  ],
+  "limits": "One dorm and a short series; later test data may have appeared in earlier exploratory work, so this is a chronological retrospective check, not a prospective untouched trial. Target exclusions condition results on no observed recharge; unseen recharge and platform delays remain possible. Overlapping 72h outcomes are dependent. No claim of calibrated depletion/threshold-date accuracy."
+}

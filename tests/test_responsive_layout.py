@@ -11,8 +11,10 @@ from unittest.mock import patch
 from cardsclaim.desktop.gui import DesktopWindow
 from cardsclaim.desktop.controller import default_config
 from cardsclaim.desktop.store import DesktopStore
+from gui_test_support import requires_gui
 
 
+@requires_gui
 class ResponsiveLayoutTests(unittest.TestCase):
     def test_home_pages_fit_across_widths_and_scaling(self):
         ctypes.windll.shcore.SetProcessDpiAwareness(1)

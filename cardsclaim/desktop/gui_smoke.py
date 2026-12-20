@@ -3,8 +3,9 @@
 """Real native GUI smoke test with isolated, synthetic account data."""
 import asyncio
 import ctypes
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -66,8 +67,8 @@ def run(report):
             ImageGrab.grab(window=ancestor(target.winfo_id(), 2)).save(report.with_name(name + '.png'))
             target.attributes('-topmost', False)
 
-        def wait_history(window):
-            deadline = time.monotonic() + 5
+        def wait_history(window, timeout=5):
+            deadline = time.monotonic() + timeout
             while window.loading and time.monotonic() < deadline:
                 root.update()
                 time.sleep(.01)
@@ -103,9 +104,6 @@ def run(report):
                 app.ask_startup()
                 assert startup.enabled()
             results.append('first-launch startup opt-in/out persists and is asked only once; registry mocked')
-            assert app.metrics.status() == {'prompted': False, 'enabled': False}
-            assert not store.read('telemetry')
-            results.append('usage statistics remain off without explicit install or settings choice')
             assert app.page == 'setup' 
             assert app.tray_ready, 'tray did not start'
             assert not store.read('account')
@@ -241,18 +239,7 @@ def run(report):
             assert startup.enabled()
             screenshot('gui-startup-settings', settings[0])
             results.append('settings startup toggle applies immediately without changing reminders')
-            next(w for w in descendants(settings[0]) if isinstance(w, (tk.Button, ttk.Button))
-                 and w.cget('text') == '使用统计与隐私').invoke()
-            privacy_window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
-            assert any(isinstance(w, (tk.Button, ttk.Button)) and w.cget('text') == '查看完整隐私说明'
-                       for w in descendants(privacy_window))
-            privacy_window.update_idletasks()
-            choice = next(w for w in descendants(privacy_window) if isinstance(w, (tk.Button, ttk.Button))
-                          and w.cget('text') == '自愿参与使用统计')
-            assert choice.winfo_rooty() + choice.winfo_height() <= privacy_window.winfo_rooty() + privacy_window.winfo_height()
-            screenshot('gui-usage-privacy', privacy_window)
-            privacy_window.destroy()
-            results.append('usage privacy settings and local full notice are reachable')
+            settings[0].destroy()
             app.network.configure({'student_id': 'synthetic-test', 'password': 'synthetic-only',
                                    'auto_login': False, 'check_interval': 30})
             app.network_enabled.set(True)
@@ -324,6 +311,45 @@ def run(report):
             screenshot('gui-query-history', history_window)
             history_window.destroy()
             results.append('query history shows persisted per-item login balances with scrollable columns')
+            # Exercise the embedded plotting backend in the frozen app too.
+            from .electricity import meter_id, room_label
+            chart_cfg = store.read('account')['config']
+            chart_now = datetime.now(TZ)
+            by_day = {}
+            drops = [.6 + .1 * math.sin(i / 24) + .003 * (i // 24) for i in range(672)]
+            amounts = [86.4]
+            for drop in reversed(drops):
+                amounts.append(amounts[-1] + drop)
+            amounts.reverse()
+            for index, amount in enumerate(amounts):
+                stamp = chart_now - timedelta(hours=672 - index)
+                name = 'history-' + stamp.date().isoformat()
+                by_day.setdefault(name, []).append({'time': stamp.isoformat(), 'source': 'automatic',
+                    'rows': [{'item': 'electricity', 'status': 'ok', 'unit': '度',
+                              'amount': f'{amount:.2f}',
+                              'room': room_label(chart_cfg), 'meter_id': meter_id(chart_cfg)}]})
+            for name, records in by_day.items():
+                store.write(name, records)
+            panel = app.electricity_panel
+            panel.refresh(chart_cfg, store.read('state'), force=True)
+            wait_history(panel, 15)
+            assert panel.data['rate'] > 0
+            assert panel.data['prediction_method'] == 'mean_1d', panel.data['forecast_fallback']
+            assert panel.data['tomorrow'] > panel.data['three_day'] > 0
+            assert len(panel.data['forecast']) == 4
+            assert panel.data['forecast'] and panel.ax.has_data()
+            panel.range_var.set('近 30 天')
+            panel.range_box.event_generate('<<ComboboxSelected>>')
+            wait_history(panel)
+            assert panel.data['days'] == 30
+            panel.range_var.set('近 7 天')
+            panel.range_box.event_generate('<<ComboboxSelected>>')
+            wait_history(panel)
+            app.body_scroll.canvas.yview_moveto(.28)
+            root.update()
+            screenshot('gui-electricity-chart')
+            app.body_scroll.canvas.yview_moveto(0)
+            results.append('local electricity chart, retained one-day mean and 1/3-day forecasts work in the native window')
             with patch('cardsclaim.desktop.gui.messagebox.askyesno', return_value=False) as confirm:
                 app.quit()
                 confirm.assert_called_once()

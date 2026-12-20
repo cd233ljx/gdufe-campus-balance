@@ -76,7 +76,7 @@ def main():
     install(f'/SAVEINF={saved_tasks}')
     saved = configparser.ConfigParser()
     saved.read(saved_tasks, encoding='latin-1')
-    assert 'telemetry' in saved['Setup']['Tasks'].split(','), 'Interactive task must default to checked'
+    assert set(saved['Setup']['Tasks'].split(',')) == {'desktopicon', 'startup'}
     exe = app / 'gdufe-campus-balance.exe'
     assert exe.exists() and desktop.exists() and menu.exists()
     assert reg_value(KEY, 'DisplayVersion') == version
@@ -84,8 +84,8 @@ def main():
     parser = configparser.ConfigParser()
     parser.read(app / 'installation.ini', encoding='utf-16')
     assert Path(parser['install']['DataDir']) == data
-    assert parser['install']['TelemetryOptIn'] == 'no'
-    reports.append('fresh silent install: Chinese path, both default tasks, telemetry off, HKCU uninstall, marker')
+    assert set(parser['install']) == {'datadir', 'mutexname'}
+    reports.append('fresh silent install: Chinese path, both default tasks, HKCU uninstall, marker')
 
     # Launch the actual installed program once: AppData storage must work
     # without an inherited Python path, and without displaying the setup guide.
@@ -164,16 +164,18 @@ def main():
         assert (data / name).read_bytes() == value
     reports.append('uninstall: program/shortcuts/registry removed, data retained by default')
 
-    install('/TASKS=telemetry')
-    parser.read(app / 'installation.ini', encoding='utf-16')
-    assert parser['install']['TelemetryOptIn'] == 'no', 'Silent installation must not activate telemetry'
+    install()
     for name, value in preserved.items():
         assert (data / name).read_bytes() == value
-    reports.append('reinstall: silent telemetry remains off, retained data survives')
+    reports.append('reinstall: retained data survives')
     # This switch exists only in the isolated QA build; production silent
     # uninstall always preserves data. Exercise the real deletion callback.
     assert data == known_folder(0x1c) / NAME / 'data' and NAME.endswith('InstallerTest')
     uninstall('/TESTPURGEDATA=1')
+    # Inno removes the uninstaller before the post-uninstall data cleanup finishes.
+    deadline = time.monotonic() + 20
+    while data.exists() and time.monotonic() < deadline:
+        time.sleep(.2)
     assert not data.exists()
     reports.append('uninstall clear-data choice: synthetic user data removed')
     (base / 'report.json').write_text(json.dumps({'ok': True, 'checks': reports}, ensure_ascii=False, indent=2), encoding='utf-8')

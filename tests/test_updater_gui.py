@@ -8,8 +8,10 @@ from cardsclaim.desktop.gui import DesktopWindow
 from cardsclaim.desktop.store import DesktopStore
 from cardsclaim.desktop import updater
 from test_updater import release
+from gui_test_support import requires_gui
 
 
+@requires_gui
 class UpdateGuiTests(unittest.TestCase):
     def test_failed_download_keeps_window_and_monitoring(self):
         with tempfile.TemporaryDirectory() as folder:

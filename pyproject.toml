@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cardsclaim"
-version = "0.5.3"
+version = "0.5.4"
 description = "A convenient Windows desktop toolbox for GDUFE students"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,6 +16,7 @@ dependencies = [
   "pystray==0.19.5",
   "Pillow==12.3.0",
   "ttkbootstrap==2.2.7",
+  "matplotlib==3.11.2",
 ]
 
 [project.urls]
