@@ -12,6 +12,7 @@ import tempfile
 import time
 import tomllib
 import urllib.request
+from .store import program_dir
 
 REPO = 'cd233ljx/gdufe-campus-balance'
 EXE = 'gdufe-campus-balance.exe'
@@ -26,7 +27,7 @@ def version_tuple(value):
 
 def current_version():
     if getattr(sys, 'frozen', False):
-        return json.loads((Path(sys.executable).parent / 'build-info.json').read_text('utf-8'))['version']
+        return json.loads((program_dir() / 'build-info.json').read_text('utf-8'))['version']
     return tomllib.loads((Path(__file__).resolve().parents[2] / 'pyproject.toml').read_text('utf-8'))['project']['version']
 
 
@@ -114,23 +115,25 @@ def download(release, folder, cancelled, progress=lambda done, total: None):
         partial.unlink(missing_ok=True)
 
 
-def prepare(release, cancelled, progress):
+def prepare(release, cancelled, progress, *, host_pid=None):
     from .store import installation
     if not getattr(sys, 'frozen', False) or not installation():
         raise ValueError('请先安装正式安装版；源码和旧便携版不能直接覆盖更新。')
     folder = Path(tempfile.mkdtemp(prefix='GDUFE-update-'))
     artifact = download(release, folder, cancelled, progress)
-    current = Path(sys.executable).resolve().parent
+    current = program_dir()
+    runtime = Path(sys.executable).resolve().parent
     helper = folder / 'helper'
     helper.mkdir()
-    shutil.copy2(current / EXE, helper / EXE)
-    shutil.copytree(current / '_internal', helper / '_internal')
-    plan = dict(release, target=str(current), artifact=str(artifact), parent=os.getpid())
+    tool = helper / Path(sys.executable).name
+    shutil.copy2(sys.executable, tool)
+    shutil.copytree(runtime / '_internal', helper / '_internal')
+    plan = dict(release, target=str(current), artifact=str(artifact), parent=host_pid or os.getpid())
     path = folder / 'plan.json'
     path.write_text(json.dumps(plan), encoding='utf-8')
     if cancelled.is_set():
         raise ValueError('已取消更新，当前版本继续运行。')
-    return helper / EXE, path
+    return tool, path
 
 
 def launch(prepared):

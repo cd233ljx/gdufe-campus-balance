@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
+import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,13 +29,15 @@ def build(skip_freeze=False, iscc=None, test_product=False):
     stage = ROOT / 'dist/installer-stage'
     app = stage / 'gdufe-campus-balance'
     if not skip_freeze:
-        subprocess.run([sys.executable, str(ROOT / 'windows/freeze.py'), '--distpath', str(stage)], check=True, cwd=ROOT)
-        for name in ('README.md', 'LICENSE'):
-            shutil.copyfile(ROOT / name, app / name)
-        (app / 'docs').mkdir(exist_ok=True)
-        shutil.copyfile(ROOT / 'docs/PRIVACY.txt', app / 'docs/PRIVACY.txt')
-        subprocess.run([sys.executable, str(ROOT / 'windows/licenses.py'), str(app)], check=True, cwd=ROOT)
-    for name in ('gdufe-campus-balance.exe', 'build-info.json', 'THIRD-PARTY-LICENSES/INDEX.txt'):
+        if app.exists():
+            if (app / 'data').exists() or (app / 'installation.ini').exists() or app.resolve() != app:
+                raise SystemExit('Refusing to replace a live installation or linked staging directory.')
+            app.rename(stage / f'previous-{time.time_ns()}')
+        subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                        str(ROOT / 'desktop-tauri/scripts/package.ps1'), '-Stage', str(app)],
+                       check=True, cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
+    for name in ('gdufe-campus-balance.exe', 'campus-service/campus-service.exe',
+                 'build-info.json', 'THIRD-PARTY-LICENSES/INDEX.txt', 'docs/PRIVACY.txt'):
         if not (app / name).is_file():
             raise SystemExit(f'Missing {name}; build without --skip-freeze first.')
     if (app / 'data').exists() or (app / 'installation.ini').exists():

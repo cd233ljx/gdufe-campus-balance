@@ -1,0 +1,43 @@
+{
+  "name": "gdufe-toolbox",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "desktop": "powershell.exe -NoProfile -File ./scripts/dev.ps1",
+    "package": "powershell.exe -NoProfile -File ./scripts/package.ps1",
+    "test:ui": "node scripts/ui-check.mjs"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.96.0",
+    "@number-flow/vue": "^0.5.2",
+    "@tauri-apps/api": "^2.8.0",
+    "echarts": "^6.0.0",
+    "motion-v": "^2.15.0",
+    "reka-ui": "^2.13.1",
+    "vue": "^3.5.0",
+    "vue-echarts": "^8.4.0",
+    "vue-sonner": "^2.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.8.0",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "@vue/test-utils": "^2.4.6",
+    "jsdom": "^27.0.0",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.0",
+    "vitest": "^4.0.0",
+    "vue-tsc": "^3.1.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

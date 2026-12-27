@@ -11,11 +11,19 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
+def program_dir():
+    """The frozen Tauri service lives one level below the desktop executable."""
+    exe = Path(sys.executable).resolve()
+    if exe.name.lower() == 'campus-service.exe' and exe.parent.name.lower() == 'campus-service':
+        return exe.parent.parent
+    return exe.parent
+
+
 def installation():
     """Only the installer writes this marker; ZIP/source keep portable storage."""
     if not getattr(sys, 'frozen', False):
         return {}
-    marker = Path(sys.executable).resolve().parent / 'installation.ini'
+    marker = program_dir() / 'installation.ini'
     if not marker.exists():
         return {}
     parser = configparser.ConfigParser(interpolation=None)
@@ -56,7 +64,7 @@ def default_data_dir():
     installed = installation()
     if installed:
         return Path(installed['datadir'])
-    base = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[2]
+    base = program_dir() if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[2]
     return base / 'data'
 
 

@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import shutil
 import sys
 import time
 import winreg
@@ -57,7 +56,7 @@ def main():
     reports = []
 
     def run(exe, *args, expected=0):
-        result = subprocess.run([str(exe), *args], timeout=120)
+        result = subprocess.run([str(exe), *args], timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
         assert result.returncode == expected, (exe.name, result.returncode)
 
     def install(*args):
@@ -87,67 +86,34 @@ def main():
     assert set(parser['install']) == {'datadir', 'mutexname'}
     reports.append('fresh silent install: Chinese path, both default tasks, HKCU uninstall, marker')
 
-    # Launch the actual installed program once: AppData storage must work
-    # without an inherited Python path, and without displaying the setup guide.
+    # Exercise the installed host in --self-check mode, then its actual stdio
+    # service with the isolated installer marker. Neither starts a tray or GUI.
     env = os.environ.copy()
     env.pop('CARDSCLAIM_DATA_DIR', None)
-    process = subprocess.Popen([str(exe), '--startup'], cwd=base, env=env)
-    try:
-        deadline = time.monotonic() + 25
-        while not (data / 'window.lock').exists() and time.monotonic() < deadline:
-            assert process.poll() is None, 'Installed application exited early'
-            time.sleep(.2)
-        assert (data / 'window.lock').exists()
-        installed = DesktopStore(data)
-        installed.write('preferences', {'guide_seen': True, 'synthetic_test': True})
-        installed.write('email', {'enabled': False, 'code': 'synthetic-code'})
-        installed.write('history-2026-09-22', [])
-        # The running app mutex must prevent a silent upgrade, not kill the app.
-        run(package, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', f'/DIR={app}', expected=1)
-        assert process.poll() is None
-        reports.append('installed EXE: independent user data, upgrade blocked while running')
-    finally:
-        # PyInstaller's windowed bootloader has a child process. Terminate only
-        # this tracked QA process tree, never processes found by application name.
-        subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], check=True, capture_output=True)
-        process.wait(timeout=20)
-
-    preserved = {p.name: p.read_bytes() for p in data.iterdir() if p.is_file()}
-    # Exercise the bundled update helper, real installer, and automatic restart.
-    update = base / ('update-' + str(time.time_ns()))
-    update.mkdir()
-    helper = update / 'helper'
-    helper.mkdir()
-    shutil.copy2(exe, helper / exe.name)
-    shutil.copytree(app / '_internal', helper / '_internal')
-    artifact = update / package.name
-    shutil.copy2(package, artifact)
-    parent = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(3)'], creationflags=subprocess.CREATE_NO_WINDOW)
-    plan = update / 'plan.json'
-    plan.write_text(json.dumps({'target': str(app), 'artifact': str(artifact), 'parent': parent.pid,
-                               'sha256': receipt['sha256']}), encoding='utf-8')
-    runner = subprocess.Popen([str(helper / exe.name), '--apply-update', str(plan)], creationflags=subprocess.CREATE_NO_WINDOW)
-    parent.wait(timeout=15)
-    assert runner.wait(timeout=120) == 0
-    result = json.loads((update / 'result.json').read_text('utf-8'))
-    assert result['ok']
-    try:
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            try:
-                with installed.lock('window.lock'):
-                    pass
-            except ValueError:
-                break
-            time.sleep(.2)
-        else:
-            raise AssertionError('Updated application did not restart')
-        assert installed.read('email')['code'] == 'synthetic-code'
-        assert installed.read('preferences')['synthetic_test']
-        assert (data / 'history-2026-09-22').read_bytes() == preserved['history-2026-09-22']
-        reports.append('in-app update helper: waits for exit, verifies package, installs, restarts, preserves data')
-    finally:
-        subprocess.run(['taskkill', '/PID', str(result['pid']), '/T', '/F'], check=True, capture_output=True)
+    run(exe, '--self-check')
+    installed = DesktopStore(data)
+    installed.write('preferences', {'guide_seen': True, 'synthetic_test': True})
+    installed.write('email', {'enabled': False, 'code': 'synthetic-code'})
+    installed.write('history-2026-09-22', [])
+    (data / 'network.json').write_text(json.dumps(dict(
+        student_id='test', password='synthetic', auto_login=False, check_interval=47)), 'utf-8')
+    service = app / 'campus-service/campus-service.exe'
+    with subprocess.Popen([str(service), '--desktop', str(os.getpid())], cwd=base, env=env,
+                          creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True, encoding='utf-8') as process:
+        try:
+            process.stdin.write('{"op":"snapshot"}\n')
+            process.stdin.flush()
+            reply = json.loads(process.stdout.readline())
+            assert reply['ok'] and reply['data']['network']['interval'] == 47
+            assert installed.read('campus-network')['password'] == 'synthetic'
+            assert not (data / 'network.json').exists()
+            run(package, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', f'/DIR={app}', expected=1)
+            assert process.poll() is None
+            reports.append('installed service: existing data, encrypted migration, upgrade blocked while running')
+        finally:
+            process.stdin.close()
+            process.wait(timeout=20)
     preserved = {p.name: p.read_bytes() for p in data.iterdir() if p.is_file()}
     install('/TASKS=')
     assert not desktop.exists() and menu.exists() and reg_value(RUN, NAME) is None

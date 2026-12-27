@@ -9,6 +9,17 @@ from cardsclaim.desktop.store import DesktopStore, default_data_dir, installatio
 
 
 class InstallationTests(unittest.TestCase):
+    def test_tauri_service_uses_host_marker_or_portable_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            exe = base / 'campus-service/campus-service.exe'
+            exe.parent.mkdir()
+            with patch.object(sys, 'frozen', True, create=True), patch.object(sys, 'executable', str(exe)):
+                self.assertEqual(default_data_dir(), base / 'data')
+                destination = base / '用户 数据/data'
+                (base / 'installation.ini').write_text('[install]\nDataDir=' + str(destination), encoding='utf-16')
+                self.assertEqual(default_data_dir(), destination)
+
     def test_installed_marker_and_portable_data_are_distinct(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
